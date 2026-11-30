@@ -153,15 +153,6 @@
 
     <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="1">Setup</button></div>
 
-    <section class="card tabL" id="sourceCard">
-      <h2>Light source</h2>
-      <div class="seg big" id="sourceSeg">
-        <button data-v="0">Controller</button>
-        <button data-v="1">Phone</button>
-      </div>
-      <p class="note">Brake and turn signals always take over. After power-up the light starts on Controller.</p>
-    </section>
-
     <section class="card tabL">
       <h2>Turn signals</h2>
       <div class="turns">
@@ -295,7 +286,7 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v19';                 // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v20';                 // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Quick Light app ' + APP_VER;
   const state = { manL: false, manR: false, source: 0, type: 0, color: 0, pattern: 0, speed: 50, bright: 100, brake: 2, custom: [255, 0, 0], selCustom: false };
@@ -393,7 +384,7 @@
   $('tH').onclick = () => { const on = !(state.manL && state.manR); state.manL = on; state.manR = on; sendTurns(); };
 
   $('offBtn').onclick = () => { state.type = 2; state.source = 1; render(); send(OP.OFF, 0); };
-  $('sourceSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
+  if ($('sourceSeg')) $('sourceSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
     state.source = +b.dataset.v; render(); send(OP.SOURCE, state.source);
   });
   $('brakeSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -439,7 +430,7 @@
   slider('speed', 'speedOut', OP.SPEED, 'speed', v => String(v));
 
   function render() {
-    $('sourceSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === state.source));
+    if ($('sourceSeg')) $('sourceSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === state.source));
     $('brakeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === state.brake));
     $('hbBtn').textContent = state.hb ? 'ON' : 'OFF';
     $('hbBtn').classList.toggle('sel', !!state.hb);
@@ -507,7 +498,7 @@
     const flags = d.getUint8(7);
     const fw = d.getUint8(14);
     const extra = d.byteLength > 15 ? d.getUint8(15) : 0;
-    $('sourceCard').classList.toggle('hidden', !!(extra & 0x01));   // screen units have no controller input
+    // v20: the Controller / Phone card is gone (no separate controller any more)
     $('qrBanner').classList.toggle('hidden', !(extra & 0x02));      // QR code open on the screen
     $('updCard').classList.toggle('hidden', !(extra & 0x10));      // box can update over WiFi (rear box v1.1+)
     const hbOk = (extra & 0x10) && fw >= 37;                         // rear box: Fast is replaced by hard-brake flash
