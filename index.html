@@ -46,6 +46,9 @@
   .banner { background: #2a1d0a; border: 1px solid #5a3d10; color: #ffd9a0; border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
   .banner b { color: #fff; }
   .hidden { display: none !important; }
+  .offtab { display: none !important; }
+  .disabled #tabSeg button { opacity: 1; pointer-events: auto; }   /* tabs work even before connecting */
+  #tabSeg { margin-bottom: 12px; position: sticky; top: 6px; z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 
   .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--panel-2);
     border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
@@ -148,7 +151,9 @@
          style="display:inline-block;margin-top:8px;padding:10px 14px;border-radius:12px;background:#ffae00;color:#1a1200;font-weight:700;text-decoration:none">Open quicklightwhips.com</a>
     </div>
 
-    <section class="card" id="sourceCard">
+    <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="1">Setup</button></div>
+
+    <section class="card tabL" id="sourceCard">
       <h2>Light source</h2>
       <div class="seg big" id="sourceSeg">
         <button data-v="0">Controller</button>
@@ -157,7 +162,7 @@
       <p class="note">Brake and turn signals always take over. After power-up the light starts on Controller.</p>
     </section>
 
-    <section class="card">
+    <section class="card tabL">
       <h2>Turn signals</h2>
       <div class="turns">
         <button class="turnbtn" id="tL">◀ LT</button>
@@ -173,7 +178,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card tabL">
       <h2>Colors</h2>
       <div class="wheelwrap">
         <div class="wheelbox">
@@ -191,7 +196,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card tabL">
       <h2>Flash &amp; fade</h2>
       <div class="patterns" id="patterns"></div>
       <p class="note"><small style="color:var(--warn)">●</small> uses the selected color</p>
@@ -202,7 +207,13 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card tabS hidden" id="wireCard">
+      <h2>Tail light wiring</h2>
+      <div class="seg" id="wireSeg"><button data-v="0">3-wire</button><button data-v="1">2-wire</button></div>
+      <p class="note"><b>3-wire:</b> separate brake wire + left + right turn.<br><b>2-wire:</b> brake and turn share the left and right bulb wires. Both on = brake (red), one blinking = turn (amber), both blinking = 4-way.</p>
+    </section>
+
+    <section class="card tabS">
       <h2>Brake strobe</h2>
       <div class="seg" id="brakeSeg">
         <button data-v="0">Steady</button>
@@ -220,7 +231,7 @@
       <button class="test" id="testBtn">Test brake strobe</button>
     </section>
 
-    <section class="card hidden" id="setupCard">
+    <section class="card tabS hidden" id="setupCard">
       <h2>Rear box setup</h2>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <b>Whip sides</b>
@@ -239,7 +250,7 @@
       <p class="note" id="tsNote">A Quick Light relay box can work your turn signal lights: relay 1 = left, relay 2 = right. Tap Add, then power up the relay box close to the rear box.</p>
     </section>
 
-    <section class="card hidden" id="updCard">
+    <section class="card tabS hidden" id="updCard">
       <h2>Software update</h2>
       <div id="updIdle">
         <p style="margin:0 0 10px;opacity:.8;font-size:14px">Got an update file for the rear box? Download it to this phone first, then tap below.</p>
@@ -267,7 +278,7 @@
   const SVC    = '1d68d854-2aa9-400c-8163-80e53269ac4a';
   const CMD    = '1d68d855-2aa9-400c-8163-80e53269ac4a';
   const STATUS = '1d68d856-2aa9-400c-8163-80e53269ac4a';
-  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19 };
+  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23 };
 
   const COLORS = [
     ['Red', '#ff2a2a'], ['Orange', '#ff7a00'], ['Amber', '#ffae00'], ['Yellow', '#ffe600'],
@@ -284,7 +295,7 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v18';                 // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v19';                 // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Quick Light app ' + APP_VER;
   const state = { manL: false, manR: false, source: 0, type: 0, color: 0, pattern: 0, speed: 50, bright: 100, brake: 2, custom: [255, 0, 0], selCustom: false };
@@ -394,6 +405,19 @@
   // rear box setup (rear box v1.3+)
   $('swWSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.swW = +b.dataset.v; render(); send(OP.SWAPWHIP, state.swW); });
   $('swISeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.swI = +b.dataset.v; render(); send(OP.SWAPIN, state.swI); });
+  $('wireSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.w2 = +b.dataset.v; render(); send(OP.WIRE2, state.w2); });
+  // v19: Lights / Setup tabs (the tab you were on is remembered on this phone)
+  let tab = 0;
+  try { tab = +(localStorage.getItem('qlTab') || 0) === 1 ? 1 : 0; } catch (e) {}
+  function showTab(t) {
+    tab = t;
+    document.querySelectorAll('.tabL').forEach(el => el.classList.toggle('offtab', t !== 0));
+    document.querySelectorAll('.tabS').forEach(el => el.classList.toggle('offtab', t !== 1));
+    $('tabSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === t));
+    try { localStorage.setItem('qlTab', String(t)); } catch (e) {}
+  }
+  $('tabSeg').querySelectorAll('button').forEach(b => b.onclick = () => { showTab(+b.dataset.v); window.scrollTo(0, 0); });
+  showTab(tab);
   $('identBtn').onclick = () => send(OP.IDENT, state.ident ? 0 : 1);
   $('tsBtn').onclick = () => {
     if (state.tsHave) {
@@ -427,6 +451,7 @@
     $('pickSw').classList.toggle('sel', state.source === 1 && state.type === 3);
     $('swWSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === (state.swW || 0)));
     $('swISeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === (state.swI || 0)));
+    $('wireSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === (state.w2 || 0)));
     $('tL').classList.toggle('on', state.manL);
     $('tR').classList.toggle('on', state.manR);
     $('tH').classList.toggle('on', state.manL && state.manR);
@@ -500,6 +525,9 @@
     $('chipL').classList.toggle('on', !!(flags & 0x02));
     $('chipR').classList.toggle('on', !!(flags & 0x04));
     const ext = d.byteLength >= 20 ? d.getUint8(16) : 0;              // rear box v1.3+
+    const ext3 = d.byteLength >= 20 ? d.getUint8(19) : 0;             // rear box v1.9+: bit6 = knows 2-wire
+    $('wireCard').classList.toggle('hidden', !(ext3 & 0x40));
+    if (ext3 & 0x40) state.w2 = ext & 0x80 ? 1 : 0;
     $('setupCard').classList.toggle('hidden', !(ext & 0x40));
     if (ext & 0x40) {
       state.swW = ext & 0x01 ? 1 : 0; state.swI = ext & 0x02 ? 1 : 0;
