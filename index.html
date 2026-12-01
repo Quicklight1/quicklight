@@ -152,6 +152,7 @@
     </div>
 
     <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="1">Setup</button></div>
+    <div id="whipWarn" class="hidden" style="background:#5a1010;border:2px solid #ff4d4d;color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;font-weight:bold;text-align:center"></div>
 
     <section class="card tabL">
       <h2>Turn signals</h2>
@@ -286,7 +287,7 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v20';                 // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v21';                 // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Quick Light app ' + APP_VER;
   const state = { manL: false, manR: false, source: 0, type: 0, color: 0, pattern: 0, speed: 50, bright: 100, brake: 2, custom: [255, 0, 0], selCustom: false };
@@ -518,6 +519,11 @@
     const ext = d.byteLength >= 20 ? d.getUint8(16) : 0;              // rear box v1.3+
     const ext3 = d.byteLength >= 20 ? d.getUint8(19) : 0;             // rear box v1.9+: bit6 = knows 2-wire
     $('wireCard').classList.toggle('hidden', !(ext3 & 0x40));
+    // rear box v2.0: whip sense - bit2 = knows it, bit3 = LEFT whip not plugged in, bit4 = RIGHT
+    const miss = (ext3 & 0x04) ? ((ext3 >> 3) & 3) : 0;
+    $('whipWarn').classList.toggle('hidden', !miss);
+    $('whipWarn').textContent = miss === 3 ? 'BOTH WHIPS NOT CONNECTED - check the plugs'
+      : (miss === 1 ? 'LEFT WHIP NOT CONNECTED - check its plug' : (miss === 2 ? 'RIGHT WHIP NOT CONNECTED - check its plug' : ''));
     if (ext3 & 0x40) state.w2 = ext & 0x80 ? 1 : 0;
     $('setupCard').classList.toggle('hidden', !(ext & 0x40));
     if (ext & 0x40) {
