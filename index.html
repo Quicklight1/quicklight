@@ -236,10 +236,12 @@
         <div class="seg" id="swISeg" style="max-width:220px"><button data-v="0">Normal</button><button data-v="1">Swapped</button></div>
       </div>
       <p class="note">Turn on the vehicle's <b>left</b> blinker: the <b>◀ Left</b> light under Turn signals should come on. If <b>Right ▶</b> comes on, pick <b>Swapped</b>.</p>
+      <div id="tsSection" class="hidden">
       <h2 class="sub2">Turn signal box</h2>
       <p id="tsText" style="margin:0 0 8px;font-size:14px">No turn signal box.</p>
       <button class="test" id="tsBtn">Add turn signal box</button>
       <p class="note" id="tsNote">A Quick Light relay box can work your turn signal lights: relay 1 = left, relay 2 = right. Tap Add, then power up the relay box close to the rear box.</p>
+      </div>
     </section>
 
     <section class="card tabS hidden" id="updCard">
@@ -287,7 +289,10 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v22';                 // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v23';
+  // v23: show only what's hooked up. Screen-only options (hard-brake flash) appear when a screen is connected,
+  // the turn signal box card when one is added. Set SHOW_ALL = true to show everything again.
+  const SHOW_ALL = false;                 // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Quick Light app ' + APP_VER;
   const state = { manL: false, manR: false, source: 0, type: 0, color: 0, pattern: 0, speed: 50, bright: 100, brake: 2, custom: [255, 0, 0], selCustom: false };
@@ -503,9 +508,10 @@
     $('qrBanner').classList.toggle('hidden', !(extra & 0x02));      // QR code open on the screen
     $('updCard').classList.toggle('hidden', !(extra & 0x10));      // box can update over WiFi (rear box v1.1+)
     const hbOk = (extra & 0x10) && fw >= 37;                         // rear box: Fast is replaced by hard-brake flash
-    $('hbRow').classList.toggle('hidden', !hbOk);                 // a box with older software still has Fast
+    const hasScreen = SHOW_ALL || !!(extra & 0x04);                // v23: hard-brake flash needs the screen - show it only then
+    $('hbRow').classList.toggle('hidden', !hbOk || !hasScreen);   // a box with older software still has Fast
     $('fastBtn').classList.toggle('hidden', !!hbOk);
-    if (!hbOk) toastOnce('This box has older software: update it to get the Hard-brake flash.');
+    if (!hbOk && hasScreen) toastOnce('This box has older software: update it to get the Hard-brake flash.');
     state.hb = !!(extra & 0x20);
     $('hbNote').textContent = (extra & 0x40) ? 'HARD BRAKING - fast strobe now' : ((extra & 0x04) ? 'Uses the G sensor in your screen' : 'Needs the screen for activation');
     $('hbNote').style.color = (extra & 0x04) && !(extra & 0x40) ? '' : '#ffb020';
@@ -522,8 +528,8 @@
     // rear box v2.0: whip sense - bit2 = knows it, bit3 = LEFT whip not plugged in, bit4 = RIGHT
     const miss = (ext3 & 0x04) ? ((ext3 >> 3) & 3) : 0;
     $('whipWarn').classList.toggle('hidden', !miss);
-    $('whipWarn').textContent = miss === 3 ? 'BOTH WHIPS NOT CONNECTED - check the plugs'
-      : (miss === 1 ? 'LEFT WHIP NOT CONNECTED - check its plug' : (miss === 2 ? 'RIGHT WHIP NOT CONNECTED - check its plug' : ''));
+    $('whipWarn').textContent = miss === 3 ? 'BOTH WHIPS NOT CONNECTED - check the whip wiring'
+      : (miss === 1 ? 'LEFT WHIP NOT CONNECTED - check its wiring' : (miss === 2 ? 'RIGHT WHIP NOT CONNECTED - check its wiring' : ''));
     // rear box v2.1: bit5 = brake + turns read ON since power-up -> the input setting doesn't match the wiring
     if ((ext3 & 0xA0) === 0xA0) {
       $('whipWarn').classList.remove('hidden');
@@ -534,6 +540,7 @@
     if (ext & 0x40) {
       state.swW = ext & 0x01 ? 1 : 0; state.swI = ext & 0x02 ? 1 : 0;
       state.ident = !!(ext & 0x20); state.tsHave = !!(ext & 0x04); state.tsLooking = !!(ext & 0x10);
+      $('tsSection').classList.toggle('hidden', !(SHOW_ALL || state.tsHave || state.tsLooking));   // v23: only when one is added
       $('identBtn').textContent = state.ident ? 'Blinking the LEFT whip… (tap to stop)' : 'Blink the LEFT whip';
       $('identBtn').classList.toggle('sel', state.ident);
       const tsOn = d.getUint8(17), secs = d.getUint8(18);
