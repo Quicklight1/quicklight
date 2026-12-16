@@ -100,6 +100,22 @@
   .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #2b3038; color: var(--text); border: 1px solid var(--line); padding: 10px 14px; border-radius: 12px;
     font-size: 14px; max-width: 90vw; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+  .field { display: grid; gap: 6px; margin-top: 10px; }
+  .field label { color: var(--muted); font-size: 13px; }
+  .field input { font: inherit; font-size: 18px; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .codein { letter-spacing: .35em; text-align: center; font-size: 24px !important; font-variant-numeric: tabular-nums; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .row2 button, .wide { width: 100%; }
+  .bigstat { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 10px 0 4px; text-align: center; }
+  .bigstat div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px; }
+  .bigstat b { display: block; font-size: 26px; }
+  .bigstat span { color: var(--muted); font-size: 12px; }
+  .stepnote { background: #10243f; border: 1px solid #1f4a80; color: #cfe3ff; border-radius: 12px; padding: 12px; font-size: 14px; margin-top: 10px; }
+  .stepnote b { color: #fff; }
+  .lastevt { color: var(--ok); font-weight: 600; min-height: 1.3em; margin-top: 8px; }
+  .danger { color: #ff8a8a; border-color: #5a2020; }
+  button.on { background: var(--ok); color: #082; border-color: var(--ok); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -118,27 +134,64 @@
     <b>Android:</b> open this page in <b>Chrome</b>.
   </div>
 
-  <div id="controls" class="disabled">
-    <div id="noMaster" class="banner hidden">
-      <b>This post can't hear the master.</b> Changes you make won't reach the fence from here. Connect to a post closer to the master, or to the master itself.
-    </div>
+  <!-- shown before login -->
+  <section class="card hidden" id="claimCard">
+    <h2 id="claimTitle">Set up this fence</h2>
+    <p class="note" id="claimNote" style="margin-top:0">This is the board labeled <b>MASTER – start setup here</b>. Type the 6-digit setup code from its label and your name. Your phone becomes the first admin.</p>
+    <div class="field"><label for="code">Setup code</label>
+      <input id="code" class="codein" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000"></div>
+    <div class="field"><label for="uname">Your name</label>
+      <input id="uname" maxlength="15" placeholder="Jordan" autocomplete="off"></div>
+    <button class="primary wide" id="claimBtn" style="margin-top:12px">Set up this fence</button>
+    <p class="note" id="claimErr" style="color:#ff8a8a"></p>
+  </section>
 
-    <section class="card hidden" id="postCard">
-      <h2>This post</h2>
-      <div id="postNew" class="banner hidden" style="margin-bottom:10px">
-        <b>This post has no number yet.</b> Its top and bottom lights blink white. Type its place on the fence (first post = 1) and tap Save.
+  <section class="card hidden" id="notApproved">
+    <h2>Not approved</h2>
+    <p class="note" style="margin-top:0">This phone isn't approved for this fence. Ask an admin to add you.<br><br>
+      Admin who lost their phone: at the fence, turn the master's power off and on 3 times quickly (each time on for less than 5 seconds), then connect again. The label's setup code works for 5 minutes.</p>
+  </section>
+
+  <section class="card hidden" id="newPostCard">
+    <h2>New post</h2>
+    <p class="note" style="margin-top:0">This board isn't part of a fence yet. Posts are added from the <b>master</b>: connect to the master and use <b>Number the posts</b>.<br><br>
+      Only the board labeled <b>MASTER</b> should be set up here. If this is the master, enter its setup code below.</p>
+    <button class="wide" id="showClaim" style="margin-top:10px">This is the master – enter setup code</button>
+  </section>
+
+  <div id="controls" class="hidden">
+    <div id="noMaster" class="banner hidden">
+      <b>This post can't hear the master.</b> Changes won't reach the fence from here. Connect to a post closer to the master, or to the master itself.
+    </div>
+    <div id="viaPost" class="note hidden" style="margin:0 0 10px"></div>
+
+    <!-- master only: numbering -->
+    <section class="card hidden" id="numCard">
+      <h2>Number the posts</h2>
+      <div id="numIntro" class="stepnote">
+        <b>Before you start:</b> every post's plug is unplugged, the master is plugged in.<br>
+        Stand at the master facing the lights. <b>Your left is LEFT.</b><br>
+        1. Tap <b>Go left</b>, then plug in the posts to the left one at a time, walking away from the master. Wait for each to turn green.<br>
+        2. Tap <b>Go right</b>, walk back past the master and plug in the posts to the right one at a time.<br>
+        3. Tap <b>Finish</b>.
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <b>Post number</b>
-        <div class="postsrow">
-          <button id="pnMinus">−</button>
-          <input id="pn" type="number" inputmode="numeric" min="1" max="250" value="1">
-          <button id="pnPlus">+</button>
-        </div>
+      <div class="bigstat">
+        <div><b id="nLeft">0</b><span>left</span></div>
+        <div><b id="nMaster">M</b><span>master</span></div>
+        <div><b id="nRight">0</b><span>right</span></div>
       </div>
-      <button class="primary" id="pnSave" style="width:100%;margin-top:12px">Save post number</button>
-      <button id="identBtn" style="width:100%;margin-top:10px">Flash this post</button>
-      <p class="note">Post 1 is the end where the traveling color starts. After saving, the post restarts and shows up as "Fence Trac Post" plus its number.</p>
+      <div class="lastevt" id="numEvt"></div>
+      <div class="row2">
+        <button id="goLeft">◀ Go left</button>
+        <button id="goRight">Go right ▶</button>
+      </div>
+      <div class="row2">
+        <button id="gapBtn">Gap here (gate)</button>
+        <button id="undoBtn">Undo last</button>
+      </div>
+      <button class="primary wide" id="finishBtn" style="margin-top:10px">Finish</button>
+      <button class="wide" id="checkBtn" style="margin-top:10px">Check order</button>
+      <p class="note" id="numNote"></p>
     </section>
 
     <section class="card">
@@ -147,6 +200,7 @@
         <button data-v="1">On</button>
         <button data-v="0">Off</button>
       </div>
+      <p class="note" id="fenceInfo"></p>
     </section>
 
     <section class="card">
@@ -182,18 +236,10 @@
       </div>
     </section>
 
-    <section class="card">
-      <h2>Setup</h2>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <b>Number of posts</b>
-        <div class="postsrow">
-          <button id="postsMinus">−</button>
-          <input id="posts" type="number" inputmode="numeric" min="1" max="250" value="3">
-          <button id="postsPlus">+</button>
-        </div>
-      </div>
-      <p class="note">So the traveling color knows where the fence ends. The traveling color starts at post 1.</p>
-      <p class="note">To number a post: tap Connect and pick <b>Fence Trac New Post</b> (or <b>Fence Trac Post</b> + number to change one). You can control the whole fence from any post or from <b>Fence Trac Master</b>.</p>
+    <section class="card hidden" id="dangerCard">
+      <h2>Testing</h2>
+      <button class="wide danger" id="resetBtn">Factory reset the whole fence</button>
+      <p class="note">Every post forgets this fence and the master goes back to new. Its setup code stays the same.</p>
     </section>
   </div>
 
@@ -203,12 +249,18 @@
 
 <script>
 (() => {
-  // Must match the master ESP32 program (Fence_Master.ino)
-  const SVC    = 'f3a1c000-5d2e-4b7a-9c1e-6a4f2b8d0f01';
-  const CMD    = 'f3a1c001-5d2e-4b7a-9c1e-6a4f2b8d0f01';
-  const STATUS = 'f3a1c002-5d2e-4b7a-9c1e-6a4f2b8d0f01';
-  const OP = { PATTERN: 1, FENCE_RGB: 2, FENCE_BRIGHT: 3, TRAVEL_RGB: 4, TRAVEL_BRIGHT: 5, SPEED: 6, POWER: 7, POSTS: 8, PING: 9,
-               SET_POST: 20, IDENT: 21 };
+  // Must match FtProto.h in the FenceTrac program
+  const SVC = 'f3a1d000-5d2e-4b7a-9c1e-6a4f2b8d0f01';
+  const CMD = 'f3a1d001-5d2e-4b7a-9c1e-6a4f2b8d0f01';
+  const EVT = 'f3a1d002-5d2e-4b7a-9c1e-6a4f2b8d0f01';
+  const OP = { PATTERN: 1, FENCE_RGB: 2, FENCE_BRIGHT: 3, TRAVEL_RGB: 4, TRAVEL_BRIGHT: 5, SPEED: 6, POWER: 7,
+               CLAIM: 0x10, AUTH: 0x11, NUM_LEFT: 0x30, NUM_RIGHT: 0x31, NUM_GAP: 0x32, NUM_UNDO: 0x33,
+               NUM_FINISH: 0x34, NUM_CANCEL: 0x35, CHECK_ORDER: 0x36, FACTORY_RESET: 0x40 };
+  const EV = { INFO: 0xA0, RESULT: 0xA1, STATUS: 0xA2, NUMBERING: 0xA3 };
+  const RC = ['OK', 'Wrong setup code', 'Not allowed', 'Too many wrong codes – wait 5 minutes', 'Not logged in',
+              'This fence already has the most phones', 'Do this from the master', 'This phone is not approved'];
+  const ROLE = { NEW: 0, MASTER: 1, POST: 2 };
+  const NS = ['Not started', 'Adding posts on the LEFT', 'Adding posts on the RIGHT', 'Sending numbers to the posts…', 'Done'];
 
   // same 12 colors as the Quick Light whip app
   const COLORS = [
@@ -216,8 +268,7 @@
     ['Lime', '#9dff00'], ['Green', '#00e04a'], ['Cyan', '#00e5e5'], ['Sky Blue', '#2ea8ff'],
     ['Blue', '#2b4bff'], ['Purple', '#8a2be2'], ['Magenta', '#ff2bd6'], ['Pink', '#ff4f8b'],
   ];
-  // [name, uses: 'f' fence color, 't' traveling color, style]
-  // ORDER MUST MATCH FencePatterns.h in the post program
+  // ORDER MUST MATCH FencePatterns.h
   const PATTERNS = [
     ['Solid Fence', 'f'], ['Post Chase', 'ft'], ['Chase Bounce', 'ft'], ['Chase with Tail', 'ft'],
     ['Meet in the Middle', 'ft'], ['Center Out', 'ft'], ['Outside In', 'ft'], ['Fill the Fence', 'ft'],
@@ -231,11 +282,28 @@
     ['Rainbow Chase', 'f'], ['AMERICAN', '', 'flag'], ['Color Show', ''], ['Random Post Pop', 'ft'],
   ];
 
-  const APP_VER = 'v2';                  // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v3';                  // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Fence Trac app ' + APP_VER;
-  const state = { pattern: 1, fence: [0, 60, 255], fBright: 60, travel: [255, 0, 0], tBright: 100, speed: 50, power: 1, posts: 3 };
-  let device = null, cmdChar = null, statusChar = null, connected = false, userDisconnect = false;
+  const state = { pattern: 1, fence: [0, 60, 255], fBright: 60, travel: [255, 0, 0], tBright: 100, speed: 50, power: 1 };
+  let device = null, cmdChar = null, evtChar = null, connected = false, userDisconnect = false;
+  let info = null, loggedIn = false, pendingClaim = null;
+
+  // ---------- saved phone keys (one per fence) ----------
+  const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+  function loadKeys() { try { return JSON.parse(localStorage.getItem('ft_keys') || '{}'); } catch (e) { return {}; } }
+  function saveKey(fenceId, keyBytes, name) {
+    const k = loadKeys(); k[fenceId] = { key: hex(keyBytes), name };
+    try { localStorage.setItem('ft_keys', JSON.stringify(k)); } catch (e) {}
+  }
+  async function sha256(bytes) { return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)); }
+  async function hmac(keyBytes, dataBytes) {
+    const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, dataBytes));
+  }
+  const cat = (...arrs) => { const n = arrs.reduce((a, b) => a + b.length, 0), o = new Uint8Array(n); let p = 0; arrs.forEach(a => { o.set(a, p); p += a.length; }); return o; };
+  const enc = s => new TextEncoder().encode(s);
 
   // ---------- color helpers (same as the whip app) ----------
   function hsvToRgb(h, s, v) {
@@ -353,34 +421,51 @@
   slider('tBright', 'tBrightOut', OP.TRAVEL_BRIGHT, 'tBright', v => v + '%');
   slider('speed', 'speedOut', OP.SPEED, 'speed', v => String(v));
 
-  // ---------- this post (when connected to a post) ----------
-  const pnVal = () => Math.max(1, Math.min(250, Math.round(+$('pn').value) || 1));
-  $('pnMinus').onclick = () => { $('pn').value = Math.max(1, pnVal() - 1); };
-  $('pnPlus').onclick = () => { $('pn').value = Math.min(250, pnVal() + 1); };
-  $('pnSave').onclick = () => {
-    const n = pnVal();
-    if (state.postNum && state.postNum !== n &&
-        !confirm('Change this post from number ' + state.postNum + ' to ' + n + '?')) return;
-    send(OP.SET_POST, n);
-    if (n > state.posts) setPosts(n);        // make sure the fence knows it is this long
-    toast('Saved as post ' + n + '. The post restarts — reconnect to it if you need to.');
+  // ---------- numbering (master) ----------
+  $('goLeft').onclick = () => send1(OP.NUM_LEFT);
+  $('goRight').onclick = () => send1(OP.NUM_RIGHT);
+  $('gapBtn').onclick = () => send1(OP.NUM_GAP);
+  $('undoBtn').onclick = () => send1(OP.NUM_UNDO);
+  $('finishBtn').onclick = () => {
+    if (!confirm('Finish numbering? Every post gets its final number.')) return;
+    send1(OP.NUM_FINISH);
   };
-  let identOn = false, identTimer = null;
-  $('identBtn').onclick = () => {
-    identOn = !identOn; send(OP.IDENT, identOn ? 1 : 0);
-    $('identBtn').textContent = identOn ? 'Flashing… (tap to stop)' : 'Flash this post';
-    clearTimeout(identTimer);
-    if (identOn) identTimer = setTimeout(() => { identOn = false; $('identBtn').textContent = 'Flash this post'; }, 8000);
+  $('checkBtn').onclick = () => { send1(OP.CHECK_ORDER); toast('Watch the fence: a light runs from post 1 to the last post.'); };
+  $('resetBtn').onclick = () => {
+    if (!confirm('Factory reset the WHOLE fence? Every post forgets it and you will have to set it up again.')) return;
+    if (!confirm('Are you sure? This cannot be undone.')) return;
+    send1(OP.FACTORY_RESET);
   };
 
-  // ---------- number of posts ----------
-  function setPosts(n) {
-    n = Math.max(1, Math.min(250, Math.round(n) || 1));
-    state.posts = n; $('posts').value = n; send(OP.POSTS, n);
+  function onNumbering(d) {
+    const st = d.getUint8(1), left = d.getUint8(2), right = d.getUint8(3), assigned = d.getUint8(4),
+          total = d.getUint8(5), evt = d.getUint8(6), side = d.getUint8(7), k = d.getUint8(8),
+          gap = d.getUint8(9), mnum = d.getUint8(10);
+    $('nLeft').textContent = left; $('nRight').textContent = right;
+    $('nMaster').textContent = mnum ? '#' + mnum : 'M';
+    $('goLeft').classList.toggle('on', st === 1);
+    $('goRight').classList.toggle('on', st === 2);
+    const sideTxt = side === 1 ? 'Left' : 'Right';
+    let ev = '';
+    if (evt === 1) ev = '✓ ' + sideTxt + ' post ' + k + ' added – plug in the next one';
+    if (evt === 2) ev = '↶ ' + sideTxt + ' post ' + k + ' removed – unplug it';
+    if (evt === 3) ev = 'Gap added (' + gap + ' space' + (gap === 1 ? '' : 's') + ') before the next post';
+    if (st === 3) ev = 'Sending numbers… ' + assigned + ' of ' + total + ' posts confirmed';
+    if (st === 4) ev = '✓ Done: ' + (total + 1) + ' posts, master is post ' + mnum + (assigned < total ? ' (' + (total - assigned) + ' still to confirm)' : '');
+    $('numEvt').textContent = ev;
+    $('numNote').textContent = 'Status: ' + NS[st] + (gap && st < 3 ? ' · gap waiting: ' + gap : '');
   }
-  $('postsMinus').onclick = () => setPosts(state.posts - 1);
-  $('postsPlus').onclick = () => setPosts(state.posts + 1);
-  $('posts').addEventListener('change', () => setPosts(+$('posts').value));
+
+  // ---------- screens ----------
+  function show(id, on) { $(id).classList.toggle('hidden', !on); }
+  function showScreen(which) {
+    show('claimCard', which === 'claim');
+    show('notApproved', which === 'notapproved');
+    show('newPostCard', which === 'newpost');
+    show('controls', which === 'controls');
+    if (which === 'controls') setTimeout(() => { fencePicker.draw(); travelPicker.draw(); }, 0);
+  }
+  $('showClaim').onclick = () => showScreen('claim');
 
   function render() {
     $('powerSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === state.power));
@@ -389,7 +474,6 @@
     setS('fBright', 'fBrightOut', state.fBright, v => v + '%');
     setS('tBright', 'tBrightOut', state.tBright, v => v + '%');
     setS('speed', 'speedOut', state.speed, v => String(v));
-    if (document.activeElement !== $('posts')) $('posts').value = state.posts;
     if (!fencePicker.isDragging()) fencePicker.place();
     if (!travelPicker.isDragging()) travelPicker.place();
   }
@@ -398,55 +482,121 @@
     $('dot').className = 'dot' + (mode === 'on' ? ' on' : mode === 'busy' ? ' busy' : '');
     $('connText').textContent = text;
     connected = mode === 'on';
-    $('controls').classList.toggle('disabled', !connected);
-    $('connectBtn').textContent = connected ? 'Disconnect' : 'Connect';
-    $('connectBtn').classList.toggle('primary', !connected);
+    $('connectBtn').textContent = (mode === 'off') ? 'Connect' : 'Disconnect';
+    $('connectBtn').classList.toggle('primary', mode === 'off');
   }
 
   let toastTimer = null;
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4000);
   }
 
   // ---------- Bluetooth ----------
   let chain = Promise.resolve();
   function send(op, val) { sendRaw([op, val & 0xff]); }
+  function send1(op) { sendRaw([op]); }
   function sendRaw(bytes) {
     if (!cmdChar) return;
-    const data = new Uint8Array(bytes);
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     chain = chain.then(() => cmdChar.writeValueWithResponse ? cmdChar.writeValueWithResponse(data) : cmdChar.writeValue(data))
       .catch(e => { console.warn('write failed', e); });
   }
 
-  function onStatus(ev) {
-    const d = ev.target.value;
-    if (!d || d.byteLength < 13) return;
-    const isPost = d.byteLength >= 16 && d.getUint8(13) === 1;
-    const postNum = isPost ? d.getUint8(14) : 0;
-    const hears = !isPost || !!(d.getUint8(15) & 1);
-    if (hears) {                     // a post that can't hear the master has no real settings to show
-      state.pattern = d.getUint8(0);
-      if (!fencePicker.isDragging())  state.fence  = [d.getUint8(1), d.getUint8(2), d.getUint8(3)];
-      state.fBright = d.getUint8(4);
-      if (!travelPicker.isDragging()) state.travel = [d.getUint8(5), d.getUint8(6), d.getUint8(7)];
-      state.tBright = d.getUint8(8);
-      state.speed   = d.getUint8(9);
-      state.power   = d.getUint8(10);
-      state.posts   = d.getUint8(11);
+  async function login() {
+    const id = hex(info.id), saved = loadKeys()[id];
+    if (!saved) { showScreen(info.reclaim ? 'claim' : 'notapproved'); setConn('on', 'Connected – not approved'); return; }
+    const key = unhex(saved.key);
+    const pid = (await sha256(key)).slice(0, 8);
+    const tag = (await hmac(key, cat(info.nonce, enc('FT-AUTH')))).slice(0, 16);
+    sendRaw(cat(new Uint8Array([OP.AUTH]), pid, tag));
+  }
+
+  async function onInfo(d) {
+    info = { role: d.getUint8(1), id: new Uint8Array(d.buffer, d.byteOffset + 2, 6).slice(),
+             nonce: new Uint8Array(d.buffer, d.byteOffset + 8, 16).slice(), fw: d.getUint8(24),
+             number: d.getUint8(25), reclaim: d.getUint8(26) };
+    loggedIn = false;
+    if (pendingClaim) {                                // just claimed: log in with the new key
+      saveKey(hex(info.id), pendingClaim.key, pendingClaim.name);
+      pendingClaim = null;
     }
-    const fw = d.getUint8(12);
-    $('postCard').classList.toggle('hidden', !isPost);
-    $('postNew').classList.toggle('hidden', !(isPost && postNum === 0));
-    $('noMaster').classList.toggle('hidden', hears);
-    if (isPost && (state.postNum !== postNum || state.isPost !== isPost) && document.activeElement !== $('pn')) {
-      $('pn').value = postNum || Math.min(250, (state.posts || 1));
+    if (info.role === ROLE.NEW) {
+      showScreen('newpost');
+      $('claimTitle').textContent = 'Set up this fence';
+      setConn('on', 'Connected – new board');
+      return;
     }
-    state.isPost = isPost; state.postNum = postNum;
-    $('footer').textContent = 'Fence Trac app ' + APP_VER + ' · ' + (device && device.name ? device.name + ' · ' : '') +
-      (isPost ? 'post v' : 'master v') + fw;
+    if (info.reclaim) {
+      $('claimTitle').textContent = 'Add an admin phone';
+      $('claimNote').innerHTML = 'The master was power-cycled 3 times, so the setup code works for 5 minutes. Enter it to add this phone as an admin.';
+    }
+    await login();
+  }
+
+  function onResult(d) {
+    const op = d.getUint8(1), code = d.getUint8(2);
+    if (op === OP.CLAIM) {
+      if (code !== 0) { pendingClaim = null; $('claimErr').textContent = RC[code] || ('Error ' + code); }
+      else { $('claimErr').textContent = ''; toast('Fence set up. Your phone is the admin.'); }
+      return;
+    }
+    if (op === OP.AUTH) {
+      if (code === 0) {
+        loggedIn = true;
+        showScreen('controls');
+        const master = info.role === ROLE.MASTER;
+        show('numCard', master); show('dangerCard', master);
+        show('viaPost', !master);
+        $('viaPost').textContent = master ? '' : 'Connected through post ' + (info.number || '(not numbered yet)') + ' – changes go to the whole fence. Numbering is done from the master.';
+        setConn('on', 'Connected to ' + (device.name || 'fence'));
+      } else { showScreen(info.reclaim ? 'claim' : 'notapproved'); setConn('on', 'Connected – not approved'); }
+      return;
+    }
+    if (code === 6) toast('Do this from the master.');
+    else if (code !== 0) toast(RC[code] || ('Error ' + code));
+    if (op === OP.FACTORY_RESET && code === 0) toast('Fence reset. The master restarts as a new board.');
+  }
+
+  function onStatus(d) {
+    if (d.byteLength < 18) return;
+    const hears = d.getUint8(14) === 1;
+    show('noMaster', !hears && info && info.role === ROLE.POST);
+    if (hears) {
+      state.pattern = d.getUint8(1);
+      if (!fencePicker.isDragging()) state.fence = [d.getUint8(2), d.getUint8(3), d.getUint8(4)];
+      state.fBright = d.getUint8(5);
+      if (!travelPicker.isDragging()) state.travel = [d.getUint8(6), d.getUint8(7), d.getUint8(8)];
+      state.tBright = d.getUint8(9);
+      state.speed = d.getUint8(10);
+      state.power = d.getUint8(11);
+    }
+    const posts = d.getUint8(12), me = d.getUint8(13);
+    $('fenceInfo').textContent = posts > 1 ? posts + ' posts on this fence' + (me ? ' · connected to post ' + me : '') : '';
+    $('footer').textContent = 'Fence Trac app ' + APP_VER + ' · ' + (device && device.name ? device.name + ' · ' : '') + 'program v' + (info ? info.fw : '?');
     render();
   }
+
+  function onEvt(ev) {
+    const d = ev.target.value;
+    if (!d || d.byteLength < 1) return;
+    const t = d.getUint8(0);
+    if (t === EV.INFO && d.byteLength >= 27) onInfo(d);
+    else if (t === EV.RESULT && d.byteLength >= 3) onResult(d);
+    else if (t === EV.STATUS) onStatus(d);
+    else if (t === EV.NUMBERING && d.byteLength >= 11) onNumbering(d);
+  }
+
+  $('claimBtn').onclick = () => {
+    const code = $('code').value.replace(/\D/g, '');
+    const name = $('uname').value.trim().slice(0, 15) || 'Admin';
+    if (code.length !== 6) { $('claimErr').textContent = 'Enter the 6-digit setup code.'; return; }
+    $('claimErr').textContent = '';
+    const key = crypto.getRandomValues(new Uint8Array(16));
+    pendingClaim = { key, name };
+    const nm = enc(name).slice(0, 15);
+    sendRaw(cat(new Uint8Array([OP.CLAIM]), enc(code), key, new Uint8Array([nm.length]), nm));
+  };
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -458,20 +608,18 @@
       try {
         const svc = await server.getPrimaryService(SVC);
         cmdChar = await svc.getCharacteristic(CMD);
-        statusChar = await svc.getCharacteristic(STATUS);
+        evtChar = await svc.getCharacteristic(EVT);
         try {
-          statusChar.addEventListener('characteristicvaluechanged', onStatus);
-          await statusChar.startNotifications();
+          evtChar.addEventListener('characteristicvaluechanged', onEvt);
+          await evtChar.startNotifications();
         } catch (e) { console.warn('notifications not available', e); }
-        const v = await statusChar.readValue();
-        onStatus({ target: { value: v } });
-        setConn('on', 'Connected to ' + (device.name || 'fence'));
+        const v = await evtChar.readValue();             // the device's INFO
+        onEvt({ target: { value: v } });
         return;
       } catch (e) {
         lastErr = e;
         if (!device.gatt.connected) break;
-        setConn('busy', 'Connecting…');
-        await sleep(2000);
+        await sleep(1500);
       }
     }
     throw lastErr || new Error('Could not connect');
@@ -479,6 +627,7 @@
 
   async function connect() {
     if (!navigator.bluetooth) { $('noBle').classList.remove('hidden'); return; }
+    if (!window.crypto || !crypto.subtle) { toast('This browser is missing secure features. Open the page over https.'); return; }
     try {
       userDisconnect = false;
       device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
@@ -487,14 +636,15 @@
     } catch (e) {
       console.warn(e);
       setConn('off', 'Not connected');
-      if (e && e.name === 'NotFoundError') return;   // user cancelled
-      toast('Could not connect. Make sure the fence master is powered and close by, then try again.');
+      if (e && e.name === 'NotFoundError') return;
+      toast('Could not connect. Make sure the fence is powered and close by, then try again.');
     }
   }
 
   async function onDisconnected() {
-    cmdChar = null; statusChar = null;
+    cmdChar = null; evtChar = null; loggedIn = false;
     setConn('off', 'Disconnected');
+    showScreen('none');
     if (userDisconnect || !device) return;
     for (let i = 0; i < 5 && !userDisconnect; i++) {
       await sleep(1500 * (i + 1));
@@ -503,11 +653,12 @@
   }
 
   $('connectBtn').onclick = () => {
-    if (connected && device) { userDisconnect = true; device.gatt.disconnect(); }
+    if (device && device.gatt.connected) { userDisconnect = true; device.gatt.disconnect(); }
     else connect();
   };
 
   if (!navigator.bluetooth) $('noBle').classList.remove('hidden');
+  showScreen('none');
   fencePicker.draw();
   travelPicker.draw();
   render();
