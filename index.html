@@ -153,6 +153,7 @@
 
     <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="1">Setup</button></div>
     <div id="whipWarn" class="hidden" style="background:#5a1010;border:2px solid #ff4d4d;color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;font-weight:bold;text-align:center"></div>
+    <div id="battBar" class="hidden" style="border:2px solid #3a3f4a;border-radius:12px;padding:8px 14px;margin:10px 0;font-weight:bold;text-align:center;font-size:18px">Battery <span id="battV">--.-</span> V</div>
 
     <section class="card tabL">
       <h2>Turn signals</h2>
@@ -289,7 +290,8 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v23';
+  const APP_VER = 'v24';
+  // v24: battery volts from the rear box (rear box v2.6 on the rev A circuit board: status bytes 20-22).
   // v23: show only what's hooked up. Screen-only options (hard-brake flash) appear when a screen is connected,
   // the turn signal box card when one is added. Set SHOW_ALL = true to show everything again.
   const SHOW_ALL = false;                 // change with sw.js CACHE so you can see which app version a phone has
@@ -522,6 +524,17 @@
     $('chipB').classList.toggle('on', !!(flags & 0x01) || !!(flags & 0x10));
     $('chipL').classList.toggle('on', !!(flags & 0x02));
     $('chipR').classList.toggle('on', !!(flags & 0x04));
+    // v24: battery volts (rear box v2.6, rev A board): b[20..21] = volts x 100, low byte first; b[22] bit0 = valid
+    const vOk = d.byteLength >= 23 && (d.getUint8(22) & 0x01);
+    $('battBar').classList.toggle('hidden', !vOk);
+    if (vOk) {
+      const v = (d.getUint8(20) | (d.getUint8(21) << 8)) / 100;
+      $('battV').textContent = v.toFixed(2);
+      const low = v < 11.8, high = v > 15.0;
+      $('battBar').style.color = (low || high) ? '#ffb020' : '';
+      $('battBar').style.borderColor = (low || high) ? '#ffb020' : '#3a3f4a';
+      $('battBar').title = low ? 'Battery low' : (high ? 'Voltage high' : '');
+    }
     const ext = d.byteLength >= 20 ? d.getUint8(16) : 0;              // rear box v1.3+
     const ext3 = d.byteLength >= 20 ? d.getUint8(19) : 0;             // rear box v1.9+: bit6 = knows 2-wire
     $('wireCard').classList.toggle('hidden', !(ext3 & 0x40));
@@ -613,6 +626,7 @@
 
   async function onDisconnected() {
     cmdChar = null; statusChar = null;
+    $('battBar').classList.add('hidden');
     setConn('off', 'Disconnected');
     if (userDisconnect || !device) return;
     for (let i = 0; i < 5 && !userDisconnect; i++) {   // try to reconnect automatically
