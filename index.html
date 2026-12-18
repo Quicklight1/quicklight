@@ -328,7 +328,8 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v27';
+  const APP_VER = 'v28';
+  // v28: per-color 'not connected' warnings from the rear box v3.0 power-up check (EXTRA byte 20).
   // v27: Amber pods card (rear box v2.9 rev A: the 2 extra outputs) - steady on/off per side, they blink with the turn signals.
   // v26: rear box v2.8 safety - shorted whip / turn output, over-current, high voltage, too hot and low battery warnings;
   //      low-battery whip shutoff setting (rev A board).
@@ -583,6 +584,17 @@
     if (flt & 0x20) msgs.push('BATTERY VOLTAGE TOO HIGH - lights off until it is normal');
     if (flt & 0x40) msgs.push('REAR BOX TOO HOT - lights off until it cools down');
     if (flt & 0x10) msgs.push('LOW BATTERY - whip colors off (brake and turn signals still work)');
+    // v28: single colors not connected (a whip with NO colors is the "WHIP NOT CONNECTED" bar above)
+    const cs = d.byteLength >= 21 ? d.getUint8(20) : 0;
+    if (cs & 0x40) {
+      const CN = ['RED', 'GREEN', 'BLUE'];
+      for (let side = 0; side < 2; side++) {
+        const bits = (cs >> (side * 3)) & 7;
+        if (bits === 0 || bits === 7) continue;
+        const miss = CN.filter((n, c) => !(bits & (1 << c)));
+        msgs.push((side ? 'RIGHT' : 'LEFT') + ' WHIP: ' + miss.join(' + ') + ' NOT CONNECTED');
+      }
+    }
     $('faultWarn').classList.toggle('hidden', !msgs.length);
     $('faultWarn').innerHTML = msgs.map(m => m.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>');
     $('lowBatCard').classList.toggle('hidden', !(f2 & 0x04));
