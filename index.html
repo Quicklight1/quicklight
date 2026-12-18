@@ -66,6 +66,8 @@
   .turns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .turnbtn { padding: 16px 6px; font-size: 17px; font-weight: 700; }
   .turnbtn.haz { font-size: 15px; }
+  #podRow .turnbtn { font-size: 15px; }
+  #podRow .turnbtn.sel { background: #ffae00; border-color: #ffae00; color: #1a1200; }   /* v27 pods: steady amber */
   .turnbtn.on { background: #ffae00; border-color: #ffae00; color: #1a1200; animation: turnblink 1s steps(1) infinite; }
   @keyframes turnblink { 0% { background: #ffae00; } 50% { background: #5a3d00; color: #ffd27a; } }
   .card h2.sub2 { margin-top: 16px; }
@@ -171,6 +173,15 @@
         <button class="turnbtn" id="tR">RT ▶</button>
       </div>
       <p class="note">Tap to turn on, tap again to turn off. LT and RT together flash as 4-way flashers.</p>
+      <div id="podRow" class="hidden">
+        <h2 class="sub2">Amber pods</h2>
+        <div class="turns">
+          <button class="turnbtn" id="podL">◀ Left pod</button>
+          <button class="turnbtn" id="podB">Both</button>
+          <button class="turnbtn" id="podR">Right pod ▶</button>
+        </div>
+        <p class="note">On = steady amber. They blink with the turn signals either way. "Lights off" turns the steady pods off.</p>
+      </div>
       <h2 class="sub2">Vehicle inputs</h2>
       <div class="chips">
         <div class="chip turn" id="chipL">◀ Left</div>
@@ -300,7 +311,7 @@
   const STATUS = '1d68d856-2aa9-400c-8163-80e53269ac4a';
   const EXTRA = '1d68d857-2aa9-400c-8163-80e53269ac4a';   // v24: battery + relays (rear box v2.7)
   const NAMES = '1d68d858-2aa9-400c-8163-80e53269ac4a';   // v24: relay names
-  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23, RELAY: 24, RHOLD: 25, RBOX: 26, LOWBATT: 27 };
+  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23, RELAY: 24, RHOLD: 25, RBOX: 26, LOWBATT: 27, PODS: 28 };
 
   const COLORS = [
     ['Red', '#ff2a2a'], ['Orange', '#ff7a00'], ['Amber', '#ffae00'], ['Yellow', '#ffe600'],
@@ -317,7 +328,8 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v26';
+  const APP_VER = 'v27';
+  // v27: Amber pods card (rear box v2.9 rev A: the 2 extra outputs) - steady on/off per side, they blink with the turn signals.
   // v26: rear box v2.8 safety - shorted whip / turn output, over-current, high voltage, too hot and low battery warnings;
   //      low-battery whip shutoff setting (rev A board).
   // v24: Relays tab (rear box v2.7 relay box: switch / hold / fan / turn), battery volts (rev A board), new phones pair
@@ -574,6 +586,9 @@
     $('faultWarn').classList.toggle('hidden', !msgs.length);
     $('faultWarn').innerHTML = msgs.map(m => m.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>');
     $('lowBatCard').classList.toggle('hidden', !(f2 & 0x04));
+    const pd = d.byteLength >= 20 ? d.getUint8(19) : 0;               // v27 amber pods
+    $('podRow').classList.toggle('hidden', !(pd & 0x04));
+    state.pods = pd & 3; renderPods();
     state.lowBat = (f2 & 0x01) ? 1 : 0;
     $('lowBatSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === state.lowBat));
     // relays
@@ -607,6 +622,14 @@
     if (!rb.n) { $('rbList').innerHTML = ''; rb.built = ''; }
     else buildRelays();
   }
+  function renderPods() {
+    const p = state.pods || 0;
+    $('podL').classList.toggle('sel', !!(p & 1)); $('podR').classList.toggle('sel', !!(p & 2)); $('podB').classList.toggle('sel', p === 3);
+  }
+  function setPods(p) { state.pods = p; sendRaw([OP.PODS, p]); renderPods(); }
+  $('podL').onclick = () => setPods((state.pods || 0) ^ 1);
+  $('podR').onclick = () => setPods((state.pods || 0) ^ 2);
+  $('podB').onclick = () => setPods((state.pods || 0) === 3 ? 0 : 3);
   $('lowBatSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
     state.lowBat = +b.dataset.v; sendRaw([OP.LOWBATT, state.lowBat]);
     $('lowBatSeg').querySelectorAll('button').forEach(x => x.classList.toggle('sel', +x.dataset.v === state.lowBat));
