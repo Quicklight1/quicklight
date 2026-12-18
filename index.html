@@ -427,7 +427,33 @@
   // v19: Lights / Setup tabs (the tab you were on is remembered on this phone)
   let tab = 0;
   try { tab = +(localStorage.getItem('qlTab') || 0); if (tab !== 1 && tab !== 2) tab = 0; } catch (e) {}
-  try { if (localStorage.getItem('qlRelays') === '1') $('tabRelays').classList.remove('hidden'); } catch (e) {}   // v24
+  // v24: early-access parts (hidden until the owner gives a customer the code). Not secret-grade, just out of sight.
+  //   Unlock: tap the app version at the bottom 5 times and type the code, or open the app link with ?code=XXXX
+  const EA_HASH = '2487538e5e87e6150b1e3af794a610464fd7d63e3729d7e893a62d2a77b768d7';
+  let eaOk = false;
+  try { eaOk = localStorage.getItem('qlEA') === EA_HASH; } catch (e) {}
+  let eaBox = false;                                     // the connected box has the EXTRA item (rear box v2.7+)
+  function eaShow() { $('tabRelays').classList.toggle('hidden', !(eaOk && eaBox)); if (!eaOk && tab === 2) showTab(0); }
+  async function eaTry(code) {
+    await null;                                          // let the page finish loading first
+    code = (code || '').trim().toUpperCase();
+    if (!code || !crypto.subtle) return false;
+    if (code === 'LOCK') { eaOk = false; try { localStorage.removeItem('qlEA'); } catch (e) {} eaShow(); toast('Locked.'); return true; }
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))))
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+    if (h !== EA_HASH) { toast('Code not recognized.'); return false; }
+    eaOk = true; try { localStorage.setItem('qlEA', EA_HASH); } catch (e) {}
+    eaShow(); toast('Unlocked.'); return true;
+  }
+  { let taps = 0, tapT = 0;
+    $('footer').addEventListener('click', () => {
+      const t = Date.now(); taps = t - tapT < 800 ? taps + 1 : 1; tapT = t;
+      if (taps >= 5) { taps = 0; const c = prompt('Access code'); if (c) eaTry(c); }
+    }); }
+  try {
+    const q = new URLSearchParams(location.search).get('code');
+    if (q) { eaTry(q); history.replaceState(null, '', location.pathname); }
+  } catch (e) {}
   function showTab(t) {
     tab = t;
     document.querySelectorAll('.tabL').forEach(el => el.classList.toggle('offtab', t !== 0));
@@ -438,6 +464,7 @@
   }
   $('tabSeg').querySelectorAll('button').forEach(b => b.onclick = () => { showTab(+b.dataset.v); window.scrollTo(0, 0); });
   showTab(tab);
+  eaShow();                                              // v24: a saved Relays tab stays hidden unless unlocked
   $('identBtn').onclick = () => send(OP.IDENT, state.ident ? 0 : 1);
   $('tsBtn').onclick = () => {
     if (state.tsHave) {
@@ -509,8 +536,7 @@
   function onExtra(ev) {
     const d = ev.target.value;
     if (!d || d.byteLength < 17 || d.getUint8(0) < 1) return;
-    try { localStorage.setItem('qlRelays', '1'); } catch (e) {}
-    $('tabRelays').classList.remove('hidden');
+    eaBox = true; eaShow();
     const f = d.getUint8(3);
     // battery (rev A board)
     const vOk = !!(f & 0x01);
