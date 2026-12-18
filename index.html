@@ -118,6 +118,13 @@
     padding: 3px 8px; border-radius: 7px; }
   .patterns button.flag.sel { outline: 3px solid var(--text); outline-offset: 2px; }
   .test { width: 100%; margin-top: 10px; }
+  /* v24: relays */
+  #rbList { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 2px; }
+  .rbtn { padding: 16px 8px; font-weight: 700; font-size: 16px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .rbtn small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .rbtn.on { background: #2fbf6a; border-color: #2fbf6a; color: #fff; }
+  .rbtn.on small { color: #e9fff1; }
+  .rbtn.auto { opacity: .75; pointer-events: none; }
   footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 16px; }
   .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #2b3038; color: var(--text); border: 1px solid var(--line); padding: 10px 14px; border-radius: 12px;
@@ -141,7 +148,7 @@
   </div>
 
   <div id="pinHelp" class="banner hidden">
-    First time connecting? Your phone will ask for a <b>6-digit PIN</b>. Enter the PIN that came with your light.
+    First time connecting? <b>Turn the key off and on first</b> - a new phone can only pair in the <b>first 2 minutes</b> after the light powers up. Your phone will ask for a <b>6-digit PIN</b>. Enter the PIN that came with your light.
   </div>
 
   <div id="controls" class="disabled">
@@ -151,7 +158,7 @@
          style="display:inline-block;margin-top:8px;padding:10px 14px;border-radius:12px;background:#ffae00;color:#1a1200;font-weight:700;text-decoration:none">Open quicklightwhips.com</a>
     </div>
 
-    <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="1">Setup</button></div>
+    <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="2" id="tabRelays" class="hidden">Relays</button><button data-v="1">Setup</button></div>
     <div id="whipWarn" class="hidden" style="background:#5a1010;border:2px solid #ff4d4d;color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;font-weight:bold;text-align:center"></div>
     <div id="battBar" class="hidden" style="border:2px solid #3a3f4a;border-radius:12px;padding:8px 14px;margin:10px 0;font-weight:bold;text-align:center;font-size:18px">Battery <span id="battV">--.-</span> V</div>
 
@@ -245,6 +252,14 @@
       </div>
     </section>
 
+    <section class="card tabR" id="relayCard">
+      <h2>Relays</h2>
+      <p id="rbText" style="margin:0 0 8px;font-size:14px">Connect to the light to see its relays.</p>
+      <div id="rbList"></div>
+      <button class="test hidden" id="rbBtn">Add relay box</button>
+      <p class="note" id="rbNote"></p>
+    </section>
+
     <section class="card tabS hidden" id="updCard">
       <h2>Software update</h2>
       <div id="updIdle">
@@ -273,7 +288,9 @@
   const SVC    = '1d68d854-2aa9-400c-8163-80e53269ac4a';
   const CMD    = '1d68d855-2aa9-400c-8163-80e53269ac4a';
   const STATUS = '1d68d856-2aa9-400c-8163-80e53269ac4a';
-  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23 };
+  const EXTRA = '1d68d857-2aa9-400c-8163-80e53269ac4a';   // v24: battery + relays (rear box v2.7)
+  const NAMES = '1d68d858-2aa9-400c-8163-80e53269ac4a';   // v24: relay names
+  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23, RELAY: 24, RHOLD: 25, RBOX: 26 };
 
   const COLORS = [
     ['Red', '#ff2a2a'], ['Orange', '#ff7a00'], ['Amber', '#ffae00'], ['Yellow', '#ffe600'],
@@ -290,8 +307,9 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v24';
-  // v24: battery volts from the rear box (rear box v2.6 on the rev A circuit board: status bytes 20-22).
+  const APP_VER = 'v25';
+  // v24: Relays tab (rear box v2.7 relay box: switch / hold / fan / turn), battery volts (rev A board), new phones pair
+  //      only in the first 2 min after power-up. Both come on the EXTRA item (17 bytes) + NAMES item (relay names).
   // v23: show only what's hooked up. Screen-only options (hard-brake flash) appear when a screen is connected,
   // the turn signal box card when one is added. Set SHOW_ALL = true to show everything again.
   const SHOW_ALL = false;                 // change with sw.js CACHE so you can see which app version a phone has
@@ -299,6 +317,7 @@
   $('footer').textContent = 'Quick Light app ' + APP_VER;
   const state = { manL: false, manR: false, source: 0, type: 0, color: 0, pattern: 0, speed: 50, bright: 100, brake: 2, custom: [255, 0, 0], selCustom: false };
   let device = null, cmdChar = null, statusChar = null, connected = false, userDisconnect = false;
+  let extraChar = null, namesChar = null;                 // v24
 
   // ---------- UI build ----------
   COLORS.forEach(([name, css], i) => {
@@ -407,21 +426,162 @@
   $('wireSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.w2 = +b.dataset.v; render(); send(OP.WIRE2, state.w2); });
   // v19: Lights / Setup tabs (the tab you were on is remembered on this phone)
   let tab = 0;
-  try { tab = +(localStorage.getItem('qlTab') || 0) === 1 ? 1 : 0; } catch (e) {}
+  try { tab = +(localStorage.getItem('qlTab') || 0); if (tab !== 1 && tab !== 2) tab = 0; } catch (e) {}
+  // v24: early-access parts (hidden until the owner gives a customer the code). Not secret-grade, just out of sight.
+  //   Unlock: tap the app version at the bottom 5 times and type the code, or open the app link with ?code=XXXX
+  const EA_HASH = '2487538e5e87e6150b1e3af794a610464fd7d63e3729d7e893a62d2a77b768d7';
+  let eaOk = false;
+  try { eaOk = localStorage.getItem('qlEA') === EA_HASH; } catch (e) {}
+  let eaBox = false;                                     // the connected box has the EXTRA item (rear box v2.7+)
+  function eaShow() { $('tabRelays').classList.toggle('hidden', !(eaOk && eaBox)); if (!eaOk && tab === 2) showTab(0); }
+  async function eaTry(code) {
+    await null;                                          // let the page finish loading first
+    code = (code || '').trim().toUpperCase();
+    if (!code || !crypto.subtle) return false;
+    if (code === 'LOCK') { eaOk = false; try { localStorage.removeItem('qlEA'); } catch (e) {} eaShow(); toast('Locked.'); return true; }
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))))
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+    if (h !== EA_HASH) { toast('Code not recognized.'); return false; }
+    eaOk = true; try { localStorage.setItem('qlEA', EA_HASH); } catch (e) {}
+    eaShow(); toast('Unlocked.'); return true;
+  }
+  { let taps = 0, tapT = 0;
+    $('footer').addEventListener('click', () => {
+      const t = Date.now(); taps = t - tapT < 800 ? taps + 1 : 1; tapT = t;
+      if (taps >= 5) { taps = 0; const c = prompt('Access code'); if (c) eaTry(c); }
+    }); }
+  try {
+    const q = new URLSearchParams(location.search).get('code');
+    if (q) { eaTry(q); history.replaceState(null, '', location.pathname); }
+  } catch (e) {}
   function showTab(t) {
     tab = t;
     document.querySelectorAll('.tabL').forEach(el => el.classList.toggle('offtab', t !== 0));
     document.querySelectorAll('.tabS').forEach(el => el.classList.toggle('offtab', t !== 1));
+    document.querySelectorAll('.tabR').forEach(el => el.classList.toggle('offtab', t !== 2));
     $('tabSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === t));
     try { localStorage.setItem('qlTab', String(t)); } catch (e) {}
   }
   $('tabSeg').querySelectorAll('button').forEach(b => b.onclick = () => { showTab(+b.dataset.v); window.scrollTo(0, 0); });
   showTab(tab);
+  eaShow();                                              // v24: a saved Relays tab stays hidden unless unlocked
   $('identBtn').onclick = () => send(OP.IDENT, state.ident ? 0 : 1);
   $('tsBtn').onclick = () => {
     if (state.tsHave) {
       if (confirm('Remove the turn signal box? Its relays turn off and it can be paired again.')) send(OP.TSBOX, 0);
     } else send(OP.TSBOX, state.tsLooking ? 2 : 1);
+  };
+
+  // ---------- v24: relays (rear box v2.7) + battery ----------
+  const RT = { SWITCH: 0, HOLD: 1, FAN: 2, TURN_L: 3, TURN_R: 4, NONE: 5, POD_L: 6, POD_R: 7 };
+  const rb = { have: false, heard: false, looking: false, screen: false, n: 0, on: 0, street: 0, type: [], names: [], seq: -1, hold: 0, holdTimer: null, built: '' };
+  function relayName(r) { return (rb.names[r] || '').trim() || ('Relay ' + (r + 1)); }
+  function holdSend() { sendRaw([OP.RHOLD, rb.hold]); }
+  function holdSet(r, down) {
+    if (down) rb.hold |= 1 << r; else rb.hold &= ~(1 << r);
+    holdSend();
+    if (rb.hold && !rb.holdTimer) rb.holdTimer = setInterval(holdSend, 200);
+    if (!rb.hold && rb.holdTimer) { clearInterval(rb.holdTimer); rb.holdTimer = null; }
+  }
+  function buildRelays() {
+    const list = $('rbList');
+    const key = rb.n + '|' + rb.type.join(',') + '|' + rb.names.join('|');
+    if (key !== rb.built) {                              // rebuild only when the relays' setup changes
+      rb.built = key; list.innerHTML = '';
+      for (let r = 0; r < rb.n; r++) {
+        const t = rb.type[r];
+        if (t === RT.NONE) continue;
+        const b = document.createElement('button');
+        b.className = 'rbtn'; b.dataset.r = r; b.dataset.t = t;
+        b.innerHTML = '<span></span><small></small>';
+        b.firstChild.textContent = relayName(r);
+        if (t === RT.HOLD) {
+          b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} holdSet(r, true); b.classList.add('on'); };
+          const up = () => { if (rb.hold & (1 << r)) { holdSet(r, false); b.classList.remove('on'); } };
+          b.onpointerup = up; b.onpointercancel = up; b.onlostpointercapture = up;
+          b.oncontextmenu = e => e.preventDefault();
+        } else if (t === RT.SWITCH || t === RT.POD_L || t === RT.POD_R) {
+          b.onclick = () => { const on = !(rb.on & (1 << r)); rb.on = on ? rb.on | (1 << r) : rb.on & ~(1 << r); sendRaw([OP.RELAY, r, on ? 1 : 0]); renderRelays(); };
+        } else b.classList.add('auto');
+        list.appendChild(b);
+      }
+    }
+    renderRelays();
+  }
+  function renderRelays() {
+    $('rbList').querySelectorAll('.rbtn').forEach(b => {
+      const r = +b.dataset.r, t = +b.dataset.t, on = !!(rb.on & (1 << r));
+      const sub = t === RT.HOLD ? 'Hold to run' : t === RT.FAN ? 'Fan - automatic · ' + (on ? 'ON' : 'off')
+        : t === RT.TURN_L ? 'Left turn - automatic' : t === RT.TURN_R ? 'Right turn - automatic'
+        : (on ? 'ON' : 'off') + ((rb.street & (1 << r)) ? ' · off in street mode' : '');
+      b.lastChild.textContent = sub;
+      if (t !== RT.HOLD) b.classList.toggle('on', on);
+    });
+  }
+  async function readNames() {
+    if (!namesChar) return;
+    try {
+      const p = chain.then(() => namesChar.readValue());
+      chain = p.catch(() => {});                          // a failed read must not block the button writes
+      const v = await p;
+      const names = [];
+      for (let r = 0; r < 8; r++) {
+        let txt = '';
+        for (let k = 0; k < 12 && r * 12 + k < v.byteLength; k++) { const c = v.getUint8(r * 12 + k); if (!c) break; txt += String.fromCharCode(c); }
+        names.push(txt);
+      }
+      rb.names = names; buildRelays();
+    } catch (e) { console.warn('names read failed', e); rb.seq = -1; }
+  }
+  function onExtra(ev) {
+    const d = ev.target.value;
+    if (!d || d.byteLength < 17 || d.getUint8(0) < 1) return;
+    eaBox = true; eaShow();
+    const f = d.getUint8(3);
+    // battery (rev A board)
+    const vOk = !!(f & 0x01);
+    $('battBar').classList.toggle('hidden', !vOk);
+    if (vOk) {
+      const v = (d.getUint8(1) | (d.getUint8(2) << 8)) / 100;
+      $('battV').textContent = v.toFixed(2);
+      const warn = v < 11.8 || v > 15.0;
+      $('battBar').style.color = warn ? '#ffb020' : '';
+      $('battBar').style.borderColor = warn ? '#ffb020' : '#3a3f4a';
+    }
+    // relays
+    rb.have = !!(f & 0x02); rb.heard = !!(f & 0x04); rb.looking = !!(f & 0x08); rb.screen = !!(f & 0x10);
+    const secs = d.getUint8(4);
+    rb.n = rb.have && rb.heard ? Math.min(8, d.getUint8(5)) : 0;
+    rb.on = d.getUint8(6); rb.street = d.getUint8(7);
+    rb.type = []; for (let r = 0; r < 8; r++) rb.type.push(d.getUint8(8 + r));
+    const seq = d.getUint8(16);
+    if (seq !== rb.seq) { rb.seq = seq; readNames(); }
+    const btn = $('rbBtn');
+    btn.classList.toggle('hidden', rb.screen && !rb.have);
+    if (rb.have) {
+      $('rbText').textContent = rb.heard ? '' : 'Relay box added, not heard - check its power.';
+      $('rbText').style.color = rb.heard ? '' : '#ffb020';
+      $('rbText').classList.toggle('hidden', rb.heard);
+      btn.textContent = 'Remove relay box';
+      $('rbNote').textContent = 'Names and what each relay does are set on the relay box. "Lights off" turns off the relays marked "off in street mode".';
+    } else if (rb.screen) {
+      $('rbText').classList.remove('hidden');
+      $('rbText').textContent = 'Your relays are run by your screen.';
+      $('rbText').style.color = '';
+      $('rbNote').textContent = 'Switching the screen\'s relays from the phone is coming in a later update.';
+    } else {
+      $('rbText').classList.remove('hidden');
+      $('rbText').textContent = rb.looking ? 'Looking… ' + secs + ' s.  Power up the relay box now, close to the rear box.' : 'No relay box.';
+      $('rbText').style.color = rb.looking ? '#ffb020' : '';
+      btn.textContent = rb.looking ? 'Stop looking' : 'Add relay box';
+      $('rbNote').textContent = 'A Quick Light relay box (4 or 8 relays) can run your light bar, rock lights, horn and more from this phone. Tap Add, then power up the relay box close to the rear box.';
+    }
+    if (!rb.n) { $('rbList').innerHTML = ''; rb.built = ''; }
+    else buildRelays();
+  }
+  $('rbBtn').onclick = () => {
+    if (rb.have) { if (confirm('Remove the relay box? Its relays turn off and it can be paired again.')) sendRaw([OP.RBOX, 0]); }
+    else sendRaw([OP.RBOX, rb.looking ? 2 : 1]);
   };
 
   function slider(id, outId, op, key, fmt) {
@@ -524,17 +684,6 @@
     $('chipB').classList.toggle('on', !!(flags & 0x01) || !!(flags & 0x10));
     $('chipL').classList.toggle('on', !!(flags & 0x02));
     $('chipR').classList.toggle('on', !!(flags & 0x04));
-    // v24: battery volts (rear box v2.6, rev A board): b[20..21] = volts x 100, low byte first; b[22] bit0 = valid
-    const vOk = d.byteLength >= 23 && (d.getUint8(22) & 0x01);
-    $('battBar').classList.toggle('hidden', !vOk);
-    if (vOk) {
-      const v = (d.getUint8(20) | (d.getUint8(21) << 8)) / 100;
-      $('battV').textContent = v.toFixed(2);
-      const low = v < 11.8, high = v > 15.0;
-      $('battBar').style.color = (low || high) ? '#ffb020' : '';
-      $('battBar').style.borderColor = (low || high) ? '#ffb020' : '#3a3f4a';
-      $('battBar').title = low ? 'Battery low' : (high ? 'Voltage high' : '');
-    }
     const ext = d.byteLength >= 20 ? d.getUint8(16) : 0;              // rear box v1.3+
     const ext3 = d.byteLength >= 20 ? d.getUint8(19) : 0;             // rear box v1.9+: bit6 = knows 2-wire
     $('wireCard').classList.toggle('hidden', !(ext3 & 0x40));
@@ -593,6 +742,15 @@
         await statusChar.startNotifications();
         const v = await statusChar.readValue();
         onStatus({ target: { value: v } });
+        extraChar = null; namesChar = null; rb.seq = -1;
+        try {                                              // v24: rear box v2.7+ only
+          extraChar = await svc.getCharacteristic(EXTRA);
+          namesChar = await svc.getCharacteristic(NAMES);
+          extraChar.addEventListener('characteristicvaluechanged', onExtra);
+          await extraChar.startNotifications();
+          onExtra({ target: { value: await extraChar.readValue() } });
+        } catch (e) { extraChar = null; namesChar = null; }
+        if (!extraChar) { $('rbText').textContent = 'This rear box needs a software update for relays.'; $('rbBtn').classList.add('hidden'); }
         setConn('on', 'Connected to ' + (device.name || 'light'));
         // phone time zone, so the screen shows local time (quarter hours)
         send(OP.TZ, Math.round(-new Date().getTimezoneOffset() / 15));
@@ -620,13 +778,14 @@
       console.warn(e);
       setConn('off', 'Not connected');
       if (e && e.name === 'NotFoundError') { $('pinHelp').classList.add('hidden'); return; } // user cancelled
-      toast('Could not connect. Make sure the light is powered and close by, then try again.');
+      toast('Could not connect. New phone? Turn the key off and on, then connect within 2 minutes.');
     }
   }
 
   async function onDisconnected() {
-    cmdChar = null; statusChar = null;
+    cmdChar = null; statusChar = null; extraChar = null; namesChar = null;
     $('battBar').classList.add('hidden');
+    if (rb.holdTimer) { clearInterval(rb.holdTimer); rb.holdTimer = null; } rb.hold = 0;
     setConn('off', 'Disconnected');
     if (userDisconnect || !device) return;
     for (let i = 0; i < 5 && !userDisconnect; i++) {   // try to reconnect automatically
