@@ -160,6 +160,7 @@
 
     <div class="seg big" id="tabSeg"><button data-v="0">Lights</button><button data-v="2" id="tabRelays" class="hidden">Relays</button><button data-v="1">Setup</button></div>
     <div id="whipWarn" class="hidden" style="background:#5a1010;border:2px solid #ff4d4d;color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;font-weight:bold;text-align:center"></div>
+    <div id="faultWarn" class="hidden" style="background:#5a1010;border:2px solid #ff4d4d;color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;font-weight:bold;text-align:center"></div>
     <div id="battBar" class="hidden" style="border:2px solid #3a3f4a;border-radius:12px;padding:8px 14px;margin:10px 0;font-weight:bold;text-align:center;font-size:18px">Battery <span id="battV">--.-</span> V</div>
 
     <section class="card tabL">
@@ -252,6 +253,15 @@
       </div>
     </section>
 
+    <section class="card tabS hidden" id="lowBatCard">
+      <h2>Low battery</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <b>Turn whips off when the battery is low</b>
+        <div class="seg" id="lowBatSeg" style="max-width:160px"><button data-v="0">Off</button><button data-v="1">On</button></div>
+      </div>
+      <p class="note">On: if the battery stays under 11.8 V for 3 minutes (engine off), the whip colors turn off so you can still start. Brake and turn signals keep working. They come back when the battery is charging again.</p>
+    </section>
+
     <section class="card tabR" id="relayCard">
       <h2>Relays</h2>
       <p id="rbText" style="margin:0 0 8px;font-size:14px">Connect to the light to see its relays.</p>
@@ -290,7 +300,7 @@
   const STATUS = '1d68d856-2aa9-400c-8163-80e53269ac4a';
   const EXTRA = '1d68d857-2aa9-400c-8163-80e53269ac4a';   // v24: battery + relays (rear box v2.7)
   const NAMES = '1d68d858-2aa9-400c-8163-80e53269ac4a';   // v24: relay names
-  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23, RELAY: 24, RHOLD: 25, RBOX: 26 };
+  const OP = { SOURCE: 1, COLOR: 2, PATTERN: 3, SPEED: 4, BRIGHT: 5, BRAKEMODE: 6, TEST: 7, OFF: 8, PING: 9, CUSTOM: 10, TURNS: 11, TZ: 12, UPDATE: 13, HBFLASH: 14, SWAPWHIP: 16, SWAPIN: 17, IDENT: 18, TSBOX: 19, WIRE2: 23, RELAY: 24, RHOLD: 25, RBOX: 26, LOWBATT: 27 };
 
   const COLORS = [
     ['Red', '#ff2a2a'], ['Orange', '#ff7a00'], ['Amber', '#ffae00'], ['Yellow', '#ffe600'],
@@ -307,7 +317,9 @@
     ['Sway', 1], ['Wave', 1], ['Ripple', 1], ['Color Sweep', 1], ['Rainbow Flow', 0],   // whip-to-whip (rear box / screen)
   ];
 
-  const APP_VER = 'v25';
+  const APP_VER = 'v26';
+  // v26: rear box v2.8 safety - shorted whip / turn output, over-current, high voltage, too hot and low battery warnings;
+  //      low-battery whip shutoff setting (rev A board).
   // v24: Relays tab (rear box v2.7 relay box: switch / hold / fan / turn), battery volts (rev A board), new phones pair
   //      only in the first 2 min after power-up. Both come on the EXTRA item (17 bytes) + NAMES item (relay names).
   // v23: show only what's hooked up. Screen-only options (hard-brake flash) appear when a screen is connected,
@@ -548,6 +560,22 @@
       $('battBar').style.color = warn ? '#ffb020' : '';
       $('battBar').style.borderColor = warn ? '#ffb020' : '#3a3f4a';
     }
+    // v26: safety (rear box v2.8, rev A board)
+    const flt = d.byteLength >= 20 ? d.getUint8(17) : 0, f2 = d.byteLength >= 20 ? d.getUint8(18) : 0;
+    const msgs = [];
+    if (flt & 0x01) msgs.push('LEFT WHIP SHORTED - check its wiring');
+    if (flt & 0x02) msgs.push('RIGHT WHIP SHORTED - check its wiring');
+    if (flt & 0x04) msgs.push('LEFT TURN OUTPUT SHORTED - check its wiring');
+    if (flt & 0x08) msgs.push('RIGHT TURN OUTPUT SHORTED - check its wiring');
+    if (flt & 0x80) msgs.push('TOO MUCH CURRENT - whips off for now, check the wiring');
+    if (flt & 0x20) msgs.push('BATTERY VOLTAGE TOO HIGH - lights off until it is normal');
+    if (flt & 0x40) msgs.push('REAR BOX TOO HOT - lights off until it cools down');
+    if (flt & 0x10) msgs.push('LOW BATTERY - whip colors off (brake and turn signals still work)');
+    $('faultWarn').classList.toggle('hidden', !msgs.length);
+    $('faultWarn').innerHTML = msgs.map(m => m.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>');
+    $('lowBatCard').classList.toggle('hidden', !(f2 & 0x04));
+    state.lowBat = (f2 & 0x01) ? 1 : 0;
+    $('lowBatSeg').querySelectorAll('button').forEach(b => b.classList.toggle('sel', +b.dataset.v === state.lowBat));
     // relays
     rb.have = !!(f & 0x02); rb.heard = !!(f & 0x04); rb.looking = !!(f & 0x08); rb.screen = !!(f & 0x10);
     const secs = d.getUint8(4);
@@ -579,6 +607,10 @@
     if (!rb.n) { $('rbList').innerHTML = ''; rb.built = ''; }
     else buildRelays();
   }
+  $('lowBatSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
+    state.lowBat = +b.dataset.v; sendRaw([OP.LOWBATT, state.lowBat]);
+    $('lowBatSeg').querySelectorAll('button').forEach(x => x.classList.toggle('sel', +x.dataset.v === state.lowBat));
+  });
   $('rbBtn').onclick = () => {
     if (rb.have) { if (confirm('Remove the relay box? Its relays turn off and it can be paired again.')) sendRaw([OP.RBOX, 0]); }
     else sendRaw([OP.RBOX, rb.looking ? 2 : 1]);
@@ -784,7 +816,7 @@
 
   async function onDisconnected() {
     cmdChar = null; statusChar = null; extraChar = null; namesChar = null;
-    $('battBar').classList.add('hidden');
+    $('battBar').classList.add('hidden'); $('faultWarn').classList.add('hidden');
     if (rb.holdTimer) { clearInterval(rb.holdTimer); rb.holdTimer = null; } rb.hold = 0;
     setConn('off', 'Disconnected');
     if (userDisconnect || !device) return;
