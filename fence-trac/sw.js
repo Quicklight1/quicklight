@@ -1,7 +1,7 @@
 // Offline support for the Fence Trac phone app.
 // With internet: the page always loads the NEWEST version from the website
 // (and saves a copy). Without internet: the saved copy opens instead.
-const CACHE = 'fence-trac-v3';
+const CACHE = 'fence-trac-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
