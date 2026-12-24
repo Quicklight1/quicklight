@@ -240,7 +240,7 @@
       <h2>Update the fence</h2>
       <p class="note" style="margin-top:0">Send a signed update file (<b>.ftu</b>, made by MAKE_UPDATE.bat) to the master. The master passes it to every post, then they all install it. Keep this phone near the master with the screen on until it's done.</p>
       <div class="field"><label for="updFile">Update file</label>
-        <input id="updFile" type="file" accept=".ftu,application/octet-stream"></div>
+        <input id="updFile" type="file"></div>
       <p class="note" id="updInfo"></p>
       <button class="primary wide" id="updSend" style="margin-top:10px">Send update</button>
       <button class="wide hidden" id="updCancel" style="margin-top:10px">Cancel</button>
@@ -296,7 +296,7 @@
     ['Rainbow Chase', 'f'], ['AMERICAN', '', 'flag'], ['Color Show', ''], ['Random Post Pop', 'ft'],
   ];
 
-  const APP_VER = 'v4';                  // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v5';                  // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Fence Trac app ' + APP_VER;
   const state = { pattern: 1, fence: [0, 60, 255], fBright: 60, travel: [255, 0, 0], tBright: 100, speed: 50, power: 1 };
