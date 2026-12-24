@@ -102,7 +102,7 @@
     font-size: 14px; max-width: 90vw; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
   .field { display: grid; gap: 6px; margin-top: 10px; }
   .field label { color: var(--muted); font-size: 13px; }
-  .field input { font: inherit; font-size: 18px; color: var(--text); background: var(--panel-2);
+  .field input { min-width: 0; width: 100%; font: inherit; font-size: 18px; color: var(--text); background: var(--panel-2);
     border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
   .codein { letter-spacing: .35em; text-align: center; font-size: 24px !important; font-variant-numeric: tabular-nums; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
@@ -236,6 +236,19 @@
       </div>
     </section>
 
+    <section class="card hidden" id="updCard">
+      <h2>Update the fence</h2>
+      <p class="note" style="margin-top:0">Send a signed update file (<b>.ftu</b>, made by MAKE_UPDATE.bat) to the master. The master passes it to every post, then they all install it. Keep this phone near the master with the screen on until it's done.</p>
+      <div class="field"><label for="updFile">Update file</label>
+        <input id="updFile" type="file" accept=".ftu,application/octet-stream"></div>
+      <p class="note" id="updInfo"></p>
+      <button class="primary wide" id="updSend" style="margin-top:10px">Send update</button>
+      <button class="wide hidden" id="updCancel" style="margin-top:10px">Cancel</button>
+      <div id="updBarWrap" class="hidden" style="margin-top:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;height:14px;overflow:hidden">
+        <div id="updBar" style="height:100%;width:0;background:var(--ok)"></div></div>
+      <div class="lastevt" id="updStatus"></div>
+    </section>
+
     <section class="card hidden" id="dangerCard">
       <h2>Testing</h2>
       <button class="wide danger" id="resetBtn">Factory reset the whole fence</button>
@@ -255,8 +268,9 @@
   const EVT = 'f3a1d002-5d2e-4b7a-9c1e-6a4f2b8d0f01';
   const OP = { PATTERN: 1, FENCE_RGB: 2, FENCE_BRIGHT: 3, TRAVEL_RGB: 4, TRAVEL_BRIGHT: 5, SPEED: 6, POWER: 7,
                CLAIM: 0x10, AUTH: 0x11, NUM_LEFT: 0x30, NUM_RIGHT: 0x31, NUM_GAP: 0x32, NUM_UNDO: 0x33,
-               NUM_FINISH: 0x34, NUM_CANCEL: 0x35, CHECK_ORDER: 0x36, FACTORY_RESET: 0x40 };
-  const EV = { INFO: 0xA0, RESULT: 0xA1, STATUS: 0xA2, NUMBERING: 0xA3 };
+               NUM_FINISH: 0x34, NUM_CANCEL: 0x35, CHECK_ORDER: 0x36, FACTORY_RESET: 0x40,
+               OTA_BEGIN: 0x50, OTA_DATA: 0x51, OTA_END: 0x52, OTA_CANCEL: 0x53 };
+  const EV = { INFO: 0xA0, RESULT: 0xA1, STATUS: 0xA2, NUMBERING: 0xA3, OTA: 0xA4 };
   const RC = ['OK', 'Wrong setup code', 'Not allowed', 'Too many wrong codes – wait 5 minutes', 'Not logged in',
               'This fence already has the most phones', 'Do this from the master', 'This phone is not approved'];
   const ROLE = { NEW: 0, MASTER: 1, POST: 2 };
@@ -282,7 +296,7 @@
     ['Rainbow Chase', 'f'], ['AMERICAN', '', 'flag'], ['Color Show', ''], ['Random Post Pop', 'ft'],
   ];
 
-  const APP_VER = 'v3';                  // change with sw.js CACHE so you can see which app version a phone has
+  const APP_VER = 'v4';                  // change with sw.js CACHE so you can see which app version a phone has
   const $ = id => document.getElementById(id);
   $('footer').textContent = 'Fence Trac app ' + APP_VER;
   const state = { pattern: 1, fence: [0, 60, 255], fBright: 60, travel: [255, 0, 0], tBright: 100, speed: 50, power: 1 };
@@ -421,6 +435,118 @@
   slider('tBright', 'tBrightOut', OP.TRAVEL_BRIGHT, 'tBright', v => v + '%');
   slider('speed', 'speedOut', OP.SPEED, 'speed', v => String(v));
 
+  // ---------- wireless update ----------
+  const OTA_STAGE = ['', 'Sending to the master', 'Master is checking the file', 'Master is sending it to the posts',
+                     'Re-sending missing pieces', 'Installing', 'Done', 'Failed'];
+  const OTA_ERR = ['', 'File too big', 'Master could not save it', 'Not a valid program', 'Signature check failed – not a Fence Trac update from you',
+                   'This update is not newer than what the fence has', 'Lost a piece – resending', 'An update is already running', 'Connect to the master'];
+  let updBytes = null, updBuild = 0, updAck = 0, updRunning = false, wakeLock = null;
+  const CH = 236;
+
+  function findBuild(b) {                     // the program carries "FTBUILD!" + 4-byte build number
+    const m = [0x46, 0x54, 0x42, 0x55, 0x49, 0x4C, 0x44, 0x21];
+    outer: for (let i = 0; i + 12 <= b.length - 68; i++) {
+      for (let k = 0; k < 8; k++) if (b[i + k] !== m[k]) continue outer;
+      return b[i + 8] + b[i + 9] * 256 + b[i + 10] * 65536 + b[i + 11] * 16777216;
+    }
+    return 0;
+  }
+
+  $('updFile').addEventListener('change', async () => {
+    const f = $('updFile').files[0];
+    updBytes = null; updBuild = 0; $('updInfo').textContent = '';
+    if (!f) return;
+    const b = new Uint8Array(await f.arrayBuffer());
+    if (b.length < 70000 || b[0] !== 0xE9) { $('updInfo').textContent = 'That is not a Fence Trac update file.'; return; }
+    updBytes = b; updBuild = findBuild(b);
+    $('updInfo').textContent = 'File build ' + (updBuild || '?') + ' · ' + Math.round(b.length / 1024) + ' KB' +
+      (info && info.build ? ' · the master has build ' + info.build : '') +
+      (info && updBuild && updBuild <= info.build ? ' – this file is NOT newer' : '');
+  });
+
+  function updUi(running) {
+    updRunning = running;
+    show('updSend', !running); show('updCancel', running); show('updBarWrap', running || $('updBar').style.width !== '0px');
+    $('updFile').disabled = running;
+  }
+  function updBar(pct) { $('updBar').style.width = Math.max(0, Math.min(100, pct)) + '%'; }
+
+  function waitAck(target, ms) {              // wait until the master has saved up to 'target'
+    return new Promise(res => {
+      const t0 = Date.now();
+      (function poll() {
+        if (!updRunning) return res(false);
+        if (updAck >= target) return res(true);
+        if (Date.now() - t0 > ms) return res(false);
+        setTimeout(poll, 15);
+      })();
+    });
+  }
+
+  $('updSend').onclick = async () => {
+    if (!updBytes) { $('updStatus').textContent = 'Choose the update file first.'; return; }
+    if (info && updBuild && updBuild <= info.build && !confirm('This file is not newer than what the master has. Send anyway? (The fence will refuse it.)')) return;
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    updUi(true); updBar(0); updAck = -1;
+    $('updStatus').textContent = 'Starting…';
+    const n = updBytes.length;
+    const begin = new Uint8Array(9); const dv = new DataView(begin.buffer);
+    begin[0] = OP.OTA_BEGIN; dv.setUint32(1, n, true); dv.setUint32(5, updBuild, true);
+    sendRaw(begin);
+    if (!await waitAck(0, 20000)) { $('updStatus').textContent = 'The master did not answer. Try again.'; updUi(false); return; }
+    let off = 0, sent = 0, retries = 0;
+    const WINDOW = 3;
+    while (updRunning && off < n) {
+      // keep up to WINDOW pieces in flight
+      while (sent < n && sent - updAck < CH * WINDOW) {
+        const len = Math.min(CH, n - sent);
+        const pkt = new Uint8Array(5 + len);
+        pkt[0] = OP.OTA_DATA; new DataView(pkt.buffer).setUint32(1, sent, true);
+        pkt.set(updBytes.subarray(sent, sent + len), 5);
+        sendRaw(pkt); sent += len;
+      }
+      const target = Math.min(n, updAck + CH);
+      if (!await waitAck(target, 5000)) {
+        if (!updRunning) break;
+        if (++retries > 8) { $('updStatus').textContent = 'Lost the connection to the master. Try again.'; updUi(false); return; }
+        sent = updAck;                          // resend from what the master has
+        continue;
+      }
+      off = updAck;
+      updBar(off * 100 / n);
+      $('updStatus').textContent = 'Sending to the master… ' + Math.round(off * 100 / n) + '%';
+    }
+    if (!updRunning) return;
+    sendRaw([OP.OTA_END]);
+    $('updStatus').textContent = 'Master is checking the file…';
+  };
+
+  $('updCancel').onclick = () => {
+    if (!confirm('Cancel the update? Posts keep running their current program.')) return;
+    updRunning = false; sendRaw([OP.OTA_CANCEL]); updUi(false); $('updStatus').textContent = 'Cancelled.';
+  };
+
+  function onOta(d) {
+    const stage = d.getUint8(1), pct = d.getUint8(2), err = d.getUint8(3), ok = d.getUint8(4), total = d.getUint8(5),
+          expected = d.getUint32(6, true), quiet = d.getUint8(10);
+    if (stage === 1) { updAck = expected; return; }               // progress while sending to the master
+    if (stage === 7 || (stage === 0 && err)) {
+      updRunning = false; updUi(false);
+      $('updStatus').textContent = '✗ Update failed: ' + (OTA_ERR[err] || ('code ' + err)) + '. The fence keeps its current program.';
+      return;
+    }
+    if (stage >= 2 && stage <= 6) {
+      updRunning = stage < 6; updUi(stage < 6 && stage >= 3 ? true : stage < 6);
+      updBar(stage === 3 ? pct : (stage >= 4 ? (total ? ok * 100 / total : 100) : 100));
+      let t = OTA_STAGE[stage];
+      if (stage === 3) t += '… ' + pct + '% (this takes a few minutes)';
+      if (stage === 4 || stage === 5) t += '… ' + ok + ' of ' + total + ' posts have it all';
+      if (quiet) t += ' · ' + quiet + ' post' + (quiet === 1 ? '' : 's') + ' not answering';
+      if (stage === 6) { t = '✓ Update installed. The fence is restarting on the new program.'; try { wakeLock && wakeLock.release(); } catch (e) {} }
+      $('updStatus').textContent = t;
+    }
+  }
+
   // ---------- numbering (master) ----------
   $('goLeft').onclick = () => send1(OP.NUM_LEFT);
   $('goRight').onclick = () => send1(OP.NUM_RIGHT);
@@ -515,7 +641,8 @@
   async function onInfo(d) {
     info = { role: d.getUint8(1), id: new Uint8Array(d.buffer, d.byteOffset + 2, 6).slice(),
              nonce: new Uint8Array(d.buffer, d.byteOffset + 8, 16).slice(), fw: d.getUint8(24),
-             number: d.getUint8(25), reclaim: d.getUint8(26) };
+             number: d.getUint8(25), reclaim: d.getUint8(26),
+             build: d.byteLength >= 31 ? d.getUint32(27, true) : 0 };
     loggedIn = false;
     if (pendingClaim) {                                // just claimed: log in with the new key
       saveKey(hex(info.id), pendingClaim.key, pendingClaim.name);
@@ -546,7 +673,7 @@
         loggedIn = true;
         showScreen('controls');
         const master = info.role === ROLE.MASTER;
-        show('numCard', master); show('dangerCard', master);
+        show('numCard', master); show('dangerCard', master); show('updCard', master);
         show('viaPost', !master);
         $('viaPost').textContent = master ? '' : 'Connected through post ' + (info.number || '(not numbered yet)') + ' – changes go to the whole fence. Numbering is done from the master.';
         setConn('on', 'Connected to ' + (device.name || 'fence'));
@@ -573,7 +700,7 @@
     }
     const posts = d.getUint8(12), me = d.getUint8(13);
     $('fenceInfo').textContent = posts > 1 ? posts + ' posts on this fence' + (me ? ' · connected to post ' + me : '') : '';
-    $('footer').textContent = 'Fence Trac app ' + APP_VER + ' · ' + (device && device.name ? device.name + ' · ' : '') + 'program v' + (info ? info.fw : '?');
+    $('footer').textContent = 'Fence Trac app ' + APP_VER + ' · ' + (device && device.name ? device.name + ' · ' : '') + 'program v' + (info ? info.fw : '?') + (info && info.build > 1 ? ' build ' + info.build : '');
     render();
   }
 
@@ -585,6 +712,7 @@
     else if (t === EV.RESULT && d.byteLength >= 3) onResult(d);
     else if (t === EV.STATUS) onStatus(d);
     else if (t === EV.NUMBERING && d.byteLength >= 11) onNumbering(d);
+    else if (t === EV.OTA && d.byteLength >= 11) onOta(d);
   }
 
   $('claimBtn').onclick = () => {
